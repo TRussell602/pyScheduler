@@ -2,6 +2,7 @@
 # needed for the calendar display
 # WARNING: This module considers Monday to be the first day of the week
 import time
+from datetime import timedelta
 
 # Qt holds Qt namespace constants
 # constants so far used for color and box layout alignment
@@ -36,6 +37,8 @@ from PyQt5.QtWidgets import (
     QGraphicsScene, QGraphicsView, QGraphicsLineItem, QGraphicsRectItem,
     QPushButton, QLabel, QLineEdit, QDateTimeEdit, QListView
 )
+
+import calendar_bars
 
 # custom main window class used to host a QGraphicsScene, can host other controls
 class MainWindow(QWidget):
@@ -99,8 +102,13 @@ class MainWindow(QWidget):
         DAY_LABEL_HEIGHT = 20
 
         # dims for individual day rectangles in the calendar
+        year = self.currentDate.tm_year
+        month = self.currentDate.tm_mon
+        week_count = calendar_bars.month_week_count(year, month)
+        
         DAY_WIDTH = CALENDAR_WIDTH / 7
-        DAY_HEIGHT = (CALENDAR_HEIGHT - DAY_LABEL_HEIGHT) / 5
+        grid_height = CALENDAR_HEIGHT - DAY_LABEL_HEIGHT
+        DAY_HEIGHT = grid_height / week_count
 
         # create graphics scene
         self.scene = QGraphicsScene(0, 0, CALENDAR_WIDTH, CALENDAR_HEIGHT)
@@ -143,7 +151,7 @@ class MainWindow(QWidget):
 
         # add horizontal lines
         vStart = DAY_LABEL_HEIGHT + DAY_HEIGHT
-        for i in range(5):
+        for i in range(week_count):
             line = QGraphicsLineItem(0, vStart + i * DAY_HEIGHT, CALENDAR_WIDTH, vStart + i * DAY_HEIGHT)
             line.setPen(pen)
             self.scene.addItem(line)
@@ -183,6 +191,32 @@ class MainWindow(QWidget):
                 dayNumY += DAY_HEIGHT
             else:
                 weekday += 1
+
+        grid_start = calendar_bars.first_visible_sunday(year, month)
+        lanes_by_row = {}
+
+        #TODO: Replace sample with loop that draws bars for the saved assignments
+        sample_name = "Calc II homework"
+        sample_start = grid_start + timedelta(days=12)
+        sample_do_by = grid_start + timedelta(days=14)
+        sample_due = grid_start + timedelta(days=15)
+
+        segments = calendar_bars.split_date_range(sample_start, sample_due, grid_start, week_count)
+        calendar_bars.draw_assignment_bars(self.scene, segments, DAY_WIDTH, DAY_HEIGHT, 
+                                           DAY_LABEL_HEIGHT, sample_name, grid_start=grid_start, 
+                                           start_date=sample_start, do_by_date=sample_do_by, 
+                                           due_date=sample_due, lanes_by_row=lanes_by_row)
+
+        sample_name2 = "Programming lab"
+        lab_start = grid_start + timedelta(days=13)
+        lab_do_by = grid_start + timedelta(days=14)
+        lab_due = grid_start + timedelta(days=15)
+
+        lab_segments = calendar_bars.split_date_range(lab_start, lab_due, grid_start, week_count)
+        calendar_bars.draw_assignment_bars(self.scene, lab_segments, DAY_WIDTH, DAY_HEIGHT, 
+                                                   DAY_LABEL_HEIGHT, sample_name2, grid_start=grid_start, 
+                                                   start_date=lab_start, do_by_date=lab_do_by, 
+                                                   due_date=lab_due, lanes_by_row=lanes_by_row)
 
         # create view for the scene and add it to horizontal layout
         view = QGraphicsView(self.scene)
