@@ -8,9 +8,8 @@ from datetime import timedelta
 # constants so far used for color and box layout alignment
 # QSize class holds width & height ints
 # QDate holds a date, so far used to initialize a QDateTimeEdit
-# QStringListModel contains a list of strings formatted so that a QListView can display them
 # pyqtSignal is used for creating custom messages (event-responses)
-from PyQt5.QtCore import Qt, QSize, QDate, QStringListModel#, pyqtSignal
+from PyQt5.QtCore import Qt, QSize, QDate, pyqtSignal
 
 # QBrush used to color in selected regions
 # QPen used for drawing lines and outlines
@@ -29,16 +28,17 @@ from PyQt5.QtGui import QBrush, QPen, QColor, QFont
 # QLabel used for displaying static text
 # QLineEdit is a text field
 # QDateTimeEdit is a LineEdit specifically for getting date and time
-# QListView is a control that displays a list of items organised in a column
+# QListWidget is a control that displays a list of values (strings, ints, etc.)
 from PyQt5.QtWidgets import (
     QApplication, 
     QWidget,
     QVBoxLayout, QHBoxLayout,
     QGraphicsScene, QGraphicsView, QGraphicsLineItem, QGraphicsRectItem,
-    QPushButton, QLabel, QLineEdit, QDateTimeEdit, QListView
+    QPushButton, QLabel, QLineEdit, QDateTimeEdit, QListWidget
 )
 
 import calendar_bars
+import objects
 
 # custom main window class used to host a QGraphicsScene, can host other controls
 class MainWindow(QWidget):
@@ -68,9 +68,9 @@ class MainWindow(QWidget):
         topRowBox = QHBoxLayout()
 
         # create add item/date button and add it to horizontal layout box
-        itemListButton = QPushButton("Item List")
+        itemListButton = QPushButton("Course List")
         itemListButton.setFixedSize(QSize(75, 24))
-        itemListButton.clicked.connect(self.itemList)
+        itemListButton.clicked.connect(self.courses)
         topRowBox.addWidget(itemListButton, 20)
         topRowBox.addStretch(33)
 
@@ -225,9 +225,9 @@ class MainWindow(QWidget):
         # initialize window layout
         self.setLayout(vbox)
 
-    # opens item list dialog
-    def itemList(self):
-        self.dlg = itemListDlg()
+    # opens Courses dialog
+    def courses(self):
+        self.dlg = coursesDlg()
         self.dlg.setWindowModality(Qt.ApplicationModal)
         #self.dlg.closeMsg.connect(self.onItemListClosed) # used for receiving msg from child
         self.dlg.show()
@@ -246,65 +246,156 @@ class MainWindow(QWidget):
         # handle events
         return super().event(e)
 
-class itemListDlg(QWidget):
-#    currently unused
-#    closeMsg = pyqtSignal()
+# dialog that displays courses and allows the user to add, edit and delete courses
+# the user will also be able to save any changes from here
+class coursesDlg(QWidget):
+    courseList = objects.Courselist() # course list
 
     def __init__(self):
         super().__init__() # import base class members
 
         # set dialog caption and dims
-        self.setWindowTitle("Item List")
+        self.setWindowTitle("Courses")
         self.setFixedSize(481, 356)
 
-        # create local vertical layout
-        itemListVBox = QVBoxLayout(self)
+        # create main layout box
+        coursesHBox = QHBoxLayout(self)
 
-        # create horizontal layout for the two buttons
-        buttonHBox = QHBoxLayout()
+        # create course list layout box
+        coursesVBox = QVBoxLayout()
 
-        # create add items button
-        addItemButton = QPushButton("Add Items")
-        addItemButton.setFixedSize(QSize(80, 24))
-        addItemButton.clicked.connect(self.addItems)
-        buttonHBox.addWidget(addItemButton)
+        # init label font
+        font = QFont()
+        font.setBold(True)
+        font.setPointSizeF(9)
 
-        # create button for manually saving class/dates
-        saveButton = QPushButton("Save Changes")
-        saveButton.setFixedSize(QSize(80, 24))
-        saveButton.clicked.connect(self.saveChanges)
-        buttonHBox.addWidget(saveButton)
+        # draw "Courses" above the course list
+        coursesLabel = QLabel("Courses")
+        coursesLabel.setFont(font)
+        coursesVBox.addWidget(coursesLabel)
 
-        # preset string list model for demonstrating the QListView
-        strings = ("Junk Class Name : 2026/10/26 12:00AM : This is one possible format", 
-                   "Class : Date/Time : Comment",
-                   "We could always use a different delimeter (; , - |)")
-        listModel = QStringListModel(strings)
+        # display course list
+        self.courseListView = QListWidget()
+        coursesVBox.addWidget(self.courseListView)
 
-        # init item listview
-        itemList = QListView()
-        itemList.setModel(listModel)
+        coursesHBox.addLayout(coursesVBox)
 
-        # init dialog display
-        itemListVBox.addLayout(buttonHBox)
-        itemListVBox.addWidget(itemList)
-        self.setLayout(itemListVBox)
+        # create layout box for the add, edit, delete and save buttons
+        courseControlVBox = QVBoxLayout()
 
-    # opens add items dialog
-    def addItems(self):
-        self.addItems = AddItemsDlg()
-        self.addItems.setWindowModality(Qt.ApplicationModal)
-        self.addItems.show()
+        # create Add Course button
+        addCourseButton = QPushButton("Add")
+        addCourseButton.setFixedSize(QSize(75, 24))
+        addCourseButton.clicked.connect(self.addCourse)
+        courseControlVBox.addWidget(addCourseButton)
 
-    # saves additions, edits and deletions of dates/classes
-    # note: currently does nothing as of yet
-    def saveChanges(self):
-        print("Nothing to save yet")
+        # create Edit Course button
+        editCourseButton = QPushButton("Edit")
+        editCourseButton.setFixedSize(QSize(75, 24))
+        courseControlVBox.addWidget(editCourseButton)
 
-# proof of concept for propagating messages between dialogs
-#    def closeEvent(self, QCloseEvent):
-#        self.closeMsg.emit()
-#        super().closeEvent(QCloseEvent)
+        # create Delete Course button
+        deleteCourseButton = QPushButton("Delete")
+        deleteCourseButton.setFixedSize(QSize(75, 24))
+        courseControlVBox.addWidget(deleteCourseButton)
+
+        # create save button
+        saveButton = QPushButton("Save")
+        saveButton.setFixedSize(QSize(75, 24))
+        courseControlVBox.addWidget(saveButton)
+
+        coursesHBox.addLayout(courseControlVBox)
+
+        self.setLayout(coursesHBox)
+
+    # open addCourse dialog
+    def addCourse(self):
+        self.dlg = addCourseDlg()
+        self.dlg.setWindowModality(Qt.ApplicationModal)
+        self.dlg.sendCourse.connect(self.receiveCourse)
+        self.dlg.show()
+
+    # get course name and code from addCourse dialog and add to course list
+    def receiveCourse(self, courseName, courseCode):
+        tempCourse = objects.Course(courseCode, courseName)
+        self.courseList.add_task(tempCourse)
+        self.courseListView.addItem(courseName) # display course name in list view
+
+class addCourseDlg(QWidget):
+    courseName = "" # stores course name
+    courseCode = "" # stores course code
+    sendCourse = pyqtSignal(str, str) # signal used to send course info to parent window
+    def __init__(self):
+        super().__init__() #inherit base class members
+
+        # set dialog caption and set dims
+        self.setWindowTitle("Add Course")
+        self.setFixedSize(QSize(280, 150))
+
+        # create layout box for this dialog
+        mainVBox = QVBoxLayout(self)
+
+        # create column VBoxes
+        rowTop = QHBoxLayout()
+        rowMid = QHBoxLayout()
+        rowBottom = QHBoxLayout()
+
+        # init label font
+        font = QFont()
+        font.setPointSizeF(9)
+
+        # prompt user to enter course name
+        namePrompt = QLabel("Enter Course Name:")
+        namePrompt.setFont(font)
+        rowTop.addWidget(namePrompt)
+
+        # create line edit for receiving a course name
+        nameField = QLineEdit()
+        nameField.setFixedSize(QSize(130, 20))
+        nameField.textEdited.connect(self.updateName)
+        rowTop.addWidget(nameField)
+
+        # prompt user to enter course number (ex. 2633)
+        codePrompt = QLabel("Enter Course Number:")
+        codePrompt.setFont(font)
+        rowMid.addWidget(codePrompt)
+
+        # create line edit for receiving a course number
+        codeField = QLineEdit()
+        codeField.setFixedSize(QSize(130, 20))
+        codeField.textEdited.connect(self.updateCode)
+        rowMid.addWidget(codeField)
+
+        # add cancel button
+        cancelButton = QPushButton("Cancel")
+        cancelButton.setFixedSize(QSize(75, 24))
+        cancelButton.clicked.connect(self.close) # close dialog when clicked
+        rowBottom.addWidget(cancelButton)
+
+        # add addCourse button
+        addCourseButton = QPushButton("Add Course")
+        addCourseButton.setFixedSize(QSize(75, 24))
+        addCourseButton.clicked.connect(self.addCourse)
+        rowBottom.addWidget(addCourseButton)
+
+        # set dialog layout
+        mainVBox.addLayout(rowTop)
+        mainVBox.addLayout(rowMid)
+        mainVBox.addLayout(rowBottom)
+        self.setLayout(mainVBox)
+
+    # store course name from the nameField
+    def updateName(self, name):
+        self.courseName = name
+
+    # store course code from the codeField
+    def updateCode(self, code):
+        self.courseCode = code
+
+    # add course to course list and close dialog
+    def addCourse(self):
+        self.sendCourse.emit(self.courseName, self.courseCode)
+        self.close()
 
 class AddItemsDlg(QWidget):
     def __init__(self):
