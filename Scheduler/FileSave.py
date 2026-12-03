@@ -1,5 +1,6 @@
 from pathlib import Path
-from Scheduler.objects import Course, Task, Courselist
+from objects import Course, Task, Courselist
+from datetime import date, datetime
 
 
 # the SaveData file holds data in the following form.
@@ -17,23 +18,27 @@ class SaveFile:
     def save(self, course_list: Courselist): # we may need an object that holds multiple courses
         # opens the save_file in order to write data into it.
         with open(self.file, 'w') as save_file:
-            temp = course_list
+            # Start at the first course without modifying the original list
+            course = course_list.head
             # full loop for writeing the information for each course and its tasks into the file.
-            while temp.head != None:
+            while course != None:
                 # writes the code and name of the current course
-                save_file.write(temp.head.code, '/ ', temp.head.name, '/ ')
-                task = temp.head.head
+                save_file.write(f"{course.code}/ {course.name}/ ")
+                task = course.head
                 # writes the information about the tasks into the file
                 while task != None:
-                    save_file.write(task.name, ', ', task.desc, ', ', task.start_time, ', ', task.end_time, ', ', task.do_by)
-                    # writes a '+ ' if their is anouther task after the current one.
+                    save_file.write(f"{task.name}, {task.desc}, "f"{task.start_time}, {task.end_time}, {task.do_by}")
+                    # Write a separator if another task follows
                     if task.next != None:
-                        save_file.write('+ ')
+                        save_file.write("+ ")
+                    # Move to the next task
                     task = task.next
-                # writes a & and new line if their is anouther course after the current one.
-                if temp.head.next != None:
-                    save_file.write('&\n')
-                temp.head = temp.head.next
+                # Write a separator if another course follows
+                if course.next != None:
+                    save_file.write("&\n")
+
+                # Move to the next course
+                course = course.next
         return
                 
                 
@@ -41,36 +46,74 @@ class SaveFile:
     # used to load Courses and their corisponding tasks when the program starts.
     # has no input and returns a list of courses with their tasks.
     def load(self):
-        # reads from a text file and changes it into courses and their corresponding tasks
+        # Create an empty course list
         course_list = Courselist()
+
+        # Check whether the save file exists
+        if not self.file.exists():
+            return course_list
+
+        # Open the save file for reading
         with open(self.file, 'r') as save_file:
-            # if file does not exsists return a emty course list.
-            if not save_file:
-                return course_list
-            else:
-                i = 0
-                course_tasks = None
-                file_content = save_file.read()
-                # split up the file into nested lists
-                course_temp_list = [x.split('/ ') for x in file_content.split('&\n')]
-                while i < len(course_temp_list):
-                    course_tasks[i] = [x.split(', ') for x in course_temp_list[i][2].split('+ ')]
-                    i += 1
-                n = 0
-                i = 0
-                # takes the nested lists and uses it to make a Courselist object
-                while n < len(course_temp_list):
-                    # creates the Course and puts it in temp.
-                    temp = Course(course_temp_list[n][0], course_temp_list[n][1])
-                    while i < len(course_tasks):
-                        name = course_tasks[i][0]
-                        desc = course_tasks[i][1]
-                        start_time = course_tasks[i][2]
-                        end_time = course_tasks[i][3]
-                        do_by = course_tasks[i][4]
-                        # takes task part of list and makes a task item of it.
-                        temp.add_task(Task(name, desc, start_time, end_time, do_by))
-                        i =+ 1
-                    course_list.add_task(temp) # addes the temp course to course list.
-                    n += 1
+
+            # Read the entire file
+            file_content = save_file.read()
+
+        # Return an empty list if the file contains nothing
+        if not file_content.strip():
+            return course_list
+
+        # Separate the individual courses
+        course_temp_list = file_content.split('&\n')
+
+        # Loop through every saved course
+        for course_data in course_temp_list:
+
+            # Separate the course code, name, and tasks
+            course_parts = course_data.split('/ ', 2)
+
+            # Skip invalid or incomplete course entries
+            if len(course_parts) < 2:
+                continue
+
+            # Extract course information
+            code = course_parts[0]
+            name = course_parts[1]
+
+            # Create a new Course object
+            temp = Course(code, name)
+
+            # Retrieve the saved task information
+            if len(course_parts) > 2 and course_parts[2].strip():
+
+                # Separate individual tasks
+                task_temp_list = course_parts[2].split('+ ')
+
+                # Loop through every task
+                for task_data in task_temp_list:
+
+                    # Separate the task's individual fields
+                    task_parts = task_data.split(', ')
+
+                    # Check that all task fields exist
+                    if len(task_parts) != 5:
+                        raise ValueError(
+                            f"Invalid task data: {task_data}"
+                        )
+
+                    # Extract task information
+                    task_name = task_parts[0]
+                    desc = task_parts[1]
+                    start_time = date.fromisoformat(task_parts[2])
+                    end_time = date.fromisoformat(task_parts[3])
+                    do_by = date.fromisoformat(task_parts[4])
+
+                    # Create a Task object and add it to the Course
+                    temp.add_task(
+                        Task(task_name, desc, start_time, end_time, do_by)
+                    )
+
+            # Add the completed Course to the Courselist
+            course_list.add_course(temp)
+
         return course_list
