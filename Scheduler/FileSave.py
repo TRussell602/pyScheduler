@@ -1,5 +1,5 @@
 from pathlib import Path
-from objects import Course, Task, Courselist
+from Scheduler.objects import Course, Task, Courselist
 
 
 # the SaveData file holds data in the following form.
