@@ -524,6 +524,7 @@ class coursesDlg(QWidget):
 
         # display course list
         self.courseListView = QListWidget()
+        self.courseListView.itemSelectionChanged.connect(self.enableButtons)
         coursesVBox.addWidget(self.courseListView)
 
         coursesHBox.addLayout(coursesVBox)
@@ -538,14 +539,15 @@ class coursesDlg(QWidget):
         courseControlVBox.addWidget(addCourseButton)
 
         # create Edit Course button
-        editCourseButton = QPushButton("Edit")
-        editCourseButton.setFixedSize(QSize(75, 24))
-        courseControlVBox.addWidget(editCourseButton)
+        self.editCourseButton = QPushButton("Edit")
+        self.editCourseButton.setFixedSize(QSize(75, 24))
+        courseControlVBox.addWidget(self.editCourseButton)
 
         # create Delete Course button
-        deleteCourseButton = QPushButton("Delete")
-        deleteCourseButton.setFixedSize(QSize(75, 24))
-        courseControlVBox.addWidget(deleteCourseButton)
+        self.deleteCourseButton = QPushButton("Delete")
+        self.deleteCourseButton.setFixedSize(QSize(75, 24))
+        self.deleteCourseButton.clicked.connect(self.deleteCourse)
+        courseControlVBox.addWidget(self.deleteCourseButton)
 
         # create save button
         saveButton = QPushButton("Save")
@@ -555,6 +557,8 @@ class coursesDlg(QWidget):
         coursesHBox.addLayout(courseControlVBox)
 
         self.setLayout(coursesHBox)
+
+        self.disableButtons()
 
     # open addCourse dialog
     def addCourse(self):
@@ -568,6 +572,31 @@ class coursesDlg(QWidget):
         tempCourse = objects.Course(courseCode, courseName)
         self.courseList.add_course(tempCourse)
         self.courseListView.addItem(courseName) # display course name in list view
+
+    # delete the selected course
+    def deleteCourse(self):
+        selectedRow = self.courseListView.currentRow()
+
+        # remove from ListView and retrieve course name
+        name = self.courseListView.takeItem(selectedRow).text()
+
+        # delete course from CourseList
+        self.courseList.remove_course(name)
+
+        # disable edit and delete buttons if all courses removed
+        if (self.courseListView.count() == 0):
+            self.disableButtons()
+
+    # enable the edit and delete buttons when a course is selected
+    def enableButtons(self):
+        if (not self.deleteCourseButton.isEnabled()):
+            self.deleteCourseButton.setEnabled(True)
+            self.editCourseButton.setEnabled(True)
+
+    # disable the edit and delete buttons when no courses in list
+    def disableButtons(self):
+        self.deleteCourseButton.setEnabled(False)
+        self.editCourseButton.setEnabled(False)
 
 class addCourseDlg(QWidget):
     courseName = "" # stores course name
