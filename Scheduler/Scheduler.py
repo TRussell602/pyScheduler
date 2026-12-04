@@ -8,6 +8,8 @@ from datetime import date, timedelta
 from FileSave import SaveFile
 from objects import Course, Task, Courselist
 
+# path used to get the filepath to where this script is stored
+from os import path
 
 # Qt holds Qt namespace constants
 # constants so far used for color and box layout alignment
@@ -20,7 +22,7 @@ from PyQt5.QtCore import Qt, QSize, QDate, pyqtSignal
 # QPen used for drawing lines and outlines
 # QColor can be used for customizing QGraphics item colors
 # QFont used for customizing fonts, including QGraphicsScene text fonts
-from PyQt5.QtGui import QBrush, QPen, QColor, QFont
+from PyQt5.QtGui import QBrush, QPen, QColor, QFont, QIcon
 
 # QApplication is application object, holds event loop
 # QWidget is the basic control class
@@ -47,15 +49,73 @@ import objects
 
 # custom main window class used to host a QGraphicsScene, can host other controls
 class MainWindow(QWidget):
-
-    # localtime() returns a struct_time object
-    # if input is none, returns the exact local time
-    # the important struct_time members are tm_year, tm_mon, tm_mday, tm_wday (Monday is 0)
-    currentDate = time.localtime()
-
     def __init__(self):
         # inherit base class members
         super().__init__()
+
+        # =========================================
+        # declare MainWindow member constants
+        # =========================================
+
+        # path to directory holding this script
+        self.PROGRAM_DIR = path.dirname(__file__)
+
+        self.CALENDAR_WIDTH = 826
+        self.CALENDAR_HEIGHT = 625
+
+        # each day gets a label (ex. Sunday for the first column)
+        self.DAY_LABEL_HEIGHT = 20
+
+        # divided by 7 for the 7 days of the week
+        self.DAY_WIDTH = self.CALENDAR_WIDTH / 7
+
+        self.GRID_HEIGHT = self.CALENDAR_HEIGHT - self.DAY_LABEL_HEIGHT
+
+        self.MONTH_NAME_MAP = ( "January", "February", "March", "April", "May", "June",
+                        "July", "August", "September", "October", "November", "December")
+        self.MONTH_NUM_DAYS_MAP = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+
+        # label font
+        # not literally a constant but it should be treated as one
+        self.FONT = QFont()
+        self.FONT.setBold(True)
+        self.FONT.setPointSizeF(9)
+
+        # =========================================
+        # declare MainWindow member variables
+        # =========================================
+
+        # localtime() returns a struct_time object
+        # if input is none, returns the exact local time
+        # the important struct_time members are tm_year, tm_mon, tm_mday, tm_wday (Monday is 0)
+        self.currentDate = time.localtime()
+
+        # displayed year
+        self.year = self.currentDate.tm_year
+
+        # displayed month
+        self.month = self.currentDate.tm_mon
+
+        # these members hold the value of the earliest month that can be displayed
+        self.monthLimit = self.month - 4
+        self.yearLimit = self.year
+        if (self.monthLimit <= 0):
+            self.yearLimit -= 1
+            self.monthLimit = 12 + self.monthLimit
+
+        # main layout box
+        self.vbox = QVBoxLayout(self)
+
+        # list of QGraphicTextItems representing the day numbers in this window's QGraphicsScene
+        self.dayNumTextItems = []
+
+        # list of horizontal lines in the calendar
+        # the visible number and position of them varies from month to month
+        self.hLines = []
+
+        # =========================================
+        # rest of MainWindow initialization
+        # =========================================
 
         # Create the save system
         self.save_file = SaveFile()
@@ -68,12 +128,6 @@ class MainWindow(QWidget):
 
         # set window dims and disable resizing
         self.setFixedSize(QSize(851, 679))
-        
-        # create vertical layout box
-        vbox = QVBoxLayout(self)
-
-        CALENDAR_WIDTH = 826
-        CALENDAR_HEIGHT = 625
 
         # create top row control layout box
         topRowBox = QHBoxLayout()
@@ -85,22 +139,27 @@ class MainWindow(QWidget):
         topRowBox.addWidget(itemListButton, 20)
         topRowBox.addStretch(33)
 
-        self.monthNameMap = ( "January", "February", "March", "April", "May", "June",
-                        "July", "August", "September", "October", "November", "December")
-        self.monthNumDaysMap = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+        # create month label and add it to horizontal layout
+        self.monthLabel = QLabel(self.MONTH_NAME_MAP[self.month - 1])
+        self.monthLabel.setFont(self.FONT)
+        topRowBox.addWidget(self.monthLabel, 43)
+        self.monthLabelPos = topRowBox.count() - 1
 
-        # init label font
-        font = QFont()
-        font.setBold(True)
-        font.setPointSizeF(9)
+        # create month changer buttons
+        arrowLocation = self.PROGRAM_DIR + "\\resources\\leftArrow.jpg"
+        self.monthBackButton = QPushButton(QIcon(arrowLocation), "")
+        self.monthBackButton.setFixedSize(QSize(25, 24))
+        self.monthBackButton.clicked.connect(self.prevMonth)
+        topRowBox.addWidget(self.monthBackButton, 90)
 
-        #create month label and add it to horizontal layout
-        monthLabel = QLabel(self.monthNameMap[self.currentDate.tm_mon - 1])
-        monthLabel.setFont(font)
-        topRowBox.addWidget(monthLabel, 47)
+        arrowLocation = self.PROGRAM_DIR + "\\resources\\rightArrow.jpg"
+        monthNextButton = QPushButton(QIcon(arrowLocation), "")
+        monthNextButton.setFixedSize(QSize(25, 24))
+        monthNextButton.clicked.connect(self.nextMonth)
+        topRowBox.addWidget(monthNextButton, 95)
 
         # add horizontal layout box to vertical layout
-        vbox.addLayout(topRowBox)
+        self.vbox.addLayout(topRowBox)
 
         # configure pen for drawing the day lines
         pen = QPen(Qt.black)
@@ -109,63 +168,61 @@ class MainWindow(QWidget):
         # create QColor instance
         color = QColor()
 
-        # each day gets a label (ex. Sunday for the first column)
-        DAY_LABEL_HEIGHT = 20
+        week_count = calendar_bars.month_week_count(self.year, self.month)
 
-        # dims for individual day rectangles in the calendar
-        year = self.currentDate.tm_year
-        month = self.currentDate.tm_mon
-        week_count = calendar_bars.month_week_count(year, month)
-        
-        DAY_WIDTH = CALENDAR_WIDTH / 7
-        grid_height = CALENDAR_HEIGHT - DAY_LABEL_HEIGHT
-        DAY_HEIGHT = grid_height / week_count
+        # this is the display height of a calendar day
+        dayHeight = self.GRID_HEIGHT / week_count
 
         # create graphics scene
-        self.scene = QGraphicsScene(0, 0, CALENDAR_WIDTH, CALENDAR_HEIGHT)
+        scene = QGraphicsScene(0, 0, self.CALENDAR_WIDTH, self.CALENDAR_HEIGHT)
 
         # give the day labels a different background color from the rest of the calendar
-        dayLabelRect = QGraphicsRectItem(0, 0, CALENDAR_WIDTH, DAY_LABEL_HEIGHT)
+        dayLabelRect = QGraphicsRectItem(0, 0, self.CALENDAR_WIDTH, self.DAY_LABEL_HEIGHT)
         color.setRgb(0xCC, 0xCC, 0xCC)
         dayLabelRect.setBrush(QBrush(color))
-        self.scene.addItem(dayLabelRect)
+        scene.addItem(dayLabelRect)
 
         # add day labels
-        textItem = self.scene.addText("Sunday", font)
+        textItem = scene.addText("Sunday", self.FONT)
         textItem.setPos(30, 0)
-        textItem = self.scene.addText("Monday", font)
-        textItem.setPos(30 + DAY_WIDTH, 0)
-        textItem = self.scene.addText("Tuesday", font)
-        textItem.setPos(29 + DAY_WIDTH * 2, 0)
-        textItem = self.scene.addText("Wednesday", font)
-        textItem.setPos(19 + DAY_WIDTH * 3, 0)
-        textItem = self.scene.addText("Thursday", font)
-        textItem.setPos(24 + DAY_WIDTH * 4, 0)
-        textItem = self.scene.addText("Friday", font)
-        textItem.setPos(35 + DAY_WIDTH * 5, 0)
-        textItem = self.scene.addText("Saturday", font)
-        textItem.setPos(28 + DAY_WIDTH * 6, 0)
+        textItem = scene.addText("Monday", self.FONT)
+        textItem.setPos(30 + self.DAY_WIDTH, 0)
+        textItem = scene.addText("Tuesday", self.FONT)
+        textItem.setPos(29 + self.DAY_WIDTH * 2, 0)
+        textItem = scene.addText("Wednesday", self.FONT)
+        textItem.setPos(19 + self.DAY_WIDTH * 3, 0)
+        textItem = scene.addText("Thursday", self.FONT)
+        textItem.setPos(24 + self.DAY_WIDTH * 4, 0)
+        textItem = scene.addText("Friday", self.FONT)
+        textItem.setPos(35 + self.DAY_WIDTH * 5, 0)
+        textItem = scene.addText("Saturday", self.FONT)
+        textItem.setPos(28 + self.DAY_WIDTH * 6, 0)
 
         # add line that divides the day labels from their respective columns
-        dividerLine = QGraphicsLineItem(0, DAY_LABEL_HEIGHT, CALENDAR_WIDTH, DAY_LABEL_HEIGHT)
+        dividerLine = QGraphicsLineItem(0, self.DAY_LABEL_HEIGHT, self.CALENDAR_WIDTH, self.DAY_LABEL_HEIGHT)
         dividerLine.setPen(pen)
-        self.scene.addItem(dividerLine)
+        scene.addItem(dividerLine)
 
         # add vertical lines
         for i in range(8):
             if (i != 7):
-                line = QGraphicsLineItem(i * DAY_WIDTH, 0, i * DAY_WIDTH, CALENDAR_HEIGHT)
+                line = QGraphicsLineItem(i * self.DAY_WIDTH, 0, i * self.DAY_WIDTH, self.CALENDAR_HEIGHT)
             else: # needs a correction of 1 here due to floating point math issue
-                line = QGraphicsLineItem(i * DAY_WIDTH + 1, 0, i * DAY_WIDTH + 1, CALENDAR_HEIGHT)
+                line = QGraphicsLineItem(i * self.DAY_WIDTH + 1, 0, i * self.DAY_WIDTH + 1, self.CALENDAR_HEIGHT)
             line.setPen(pen)
-            self.scene.addItem(line)
+            scene.addItem(line)
 
         # add horizontal lines
-        vStart = DAY_LABEL_HEIGHT + DAY_HEIGHT
+        vStart = self.DAY_LABEL_HEIGHT + dayHeight
         for i in range(week_count):
-            line = QGraphicsLineItem(0, vStart + i * DAY_HEIGHT, CALENDAR_WIDTH, vStart + i * DAY_HEIGHT)
+            line = QGraphicsLineItem(0, vStart + i * dayHeight, self.CALENDAR_WIDTH, vStart + i * dayHeight)
             line.setPen(pen)
-            self.scene.addItem(line)
+            scene.addItem(line)
+            self.hLines.append(line)
+        if (week_count != 6):
+            line = QGraphicsLineItem(0, 0, 0, 0)
+            scene.addItem(line)
+            self.hLines.append(line)
 
         # set weekday to follow anglosphere ordering
         weekday = self.currentDate.tm_wday
@@ -186,24 +243,41 @@ class MainWindow(QWidget):
             else:
                 weekday -= dayColumn     
 
+        # track this for the the monthBack button
+        self.lastDayOfPrevMonth = weekday - 1
+        if (self.lastDayOfPrevMonth < 0):
+            self.lastDayOfPrevMonth = 6
+
         # add day numbers
-        dayNumX = DAY_WIDTH / 100 * 88
-        dayNumY = DAY_LABEL_HEIGHT
-        numDays = self.monthNumDaysMap[self.currentDate.tm_mon - 1]
+        dayNumX = self.DAY_WIDTH * 0.88 # span 88 % of a day's width
+        dayNumY = self.DAY_LABEL_HEIGHT
+        numDays = self.MONTH_NUM_DAYS_MAP[self.currentDate.tm_mon - 1]
+        if (self.month == 2 and self.year % 4 == 0):
+            numDays += 1
         for day in range(1, numDays + 1):
             if (day == 10):
-                dayNumX = DAY_WIDTH / 100 * 80
+                dayNumX = self.DAY_WIDTH * 0.80 # span 80% for double-digit day numbers
             
-            textItem = self.scene.addText(str(day), font)
-            textItem.setPos(dayNumX + weekday * DAY_WIDTH, dayNumY)
-            
+            textItem = scene.addText(str(day), self.FONT)
+            textItem.setPos(dayNumX + weekday * self.DAY_WIDTH, dayNumY)
+            self.dayNumTextItems.append(textItem)
             if (weekday == 6):
                 weekday = 0
-                dayNumY += DAY_HEIGHT
+                dayNumY += dayHeight
             else:
                 weekday += 1
+        # if current month has less than 31 days, add blank text items to scene
+        # this way they will be ready in case the user changes the displayed month
+        while (day < 31):
+            day += 1
+            self.dayNumTextItems.append(scene.addText("", self.FONT))
 
-        grid_start = calendar_bars.first_visible_sunday(year, month)
+        # track this for the monthNext button
+        self.firstDayOfNextMonth = weekday
+        if (self.firstDayOfNextMonth > 6):
+            self.firstDayOfNextMonth = 0
+
+        grid_start = calendar_bars.first_visible_sunday(self.year, self.month)
         lanes_by_row = {}
 
         # Retrieve all saved tasks
@@ -227,11 +301,11 @@ class MainWindow(QWidget):
 
             # Draw the task's calendar bars
             calendar_bars.draw_assignment_bars(
-                self.scene,
+                scene,
                 segments,
-                DAY_WIDTH,
-                DAY_HEIGHT,
-                DAY_LABEL_HEIGHT,
+                self.DAY_WIDTH,
+                dayHeight,
+                self.DAY_LABEL_HEIGHT,
                 task.name,
                 grid_start=grid_start,
                 start_date=start_date,
@@ -242,11 +316,119 @@ class MainWindow(QWidget):
 
         
         # create view for the scene and add it to horizontal layout
-        view = QGraphicsView(self.scene)
-        vbox.addWidget(view)
+        view = QGraphicsView(scene)
+        self.vbox.addWidget(view)
 
         # initialize window layout
-        self.setLayout(vbox)
+        self.setLayout(self.vbox)
+
+    # change the displayed month
+    # meant to be called by prevMonth() and nextMonth() only
+    #
+    # weekday param - if prevMonth() called this then it starts as last day of week of month to display,
+    #   otherwise it represents first day of week of month
+    # isPrev param - flag indicating if prevMonth() called this function
+    def monthChange(self, weekday, isPrev):
+        # remove top row layout box from scene
+        topRowBox = self.vbox.takeAt(0).layout()
+
+        # delete month label
+        oldMonthLabel = topRowBox.takeAt(self.monthLabelPos).widget()
+        oldMonthLabel.setParent(None)
+
+        # create new month label and insert into top row layout box
+        newMonthLabel = QLabel(self.MONTH_NAME_MAP[self.month - 1])
+        newMonthLabel.setFont(self.FONT)
+        topRowBox.insertWidget(self.monthLabelPos, newMonthLabel, 43)
+
+        # place top row layout box back into the scene
+        self.vbox.insertLayout(0, topRowBox)
+
+        # figure out how many horizontal lines to show and the spacings between them
+        week_count = calendar_bars.month_week_count(self.year, self.month)
+        dayHeight = self.GRID_HEIGHT / week_count
+
+        # reposition horizontal lines
+        vStart = self.DAY_LABEL_HEIGHT + dayHeight
+        for i in range(week_count):
+            self.hLines[i].setLine(0, vStart + i * dayHeight, self.CALENDAR_WIDTH, vStart + i * dayHeight)
+        if (week_count != 6):
+            self.hLines[i].setLine(0, 0, 0, 0)
+
+        # prep for day number text item positions
+        dayNumX = self.DAY_WIDTH * 0.88
+        dayNumY = self.DAY_LABEL_HEIGHT
+
+        # determine number of days in current month
+        numDays = self.MONTH_NUM_DAYS_MAP[self.month - 1]
+        if (self.month == 2 and self.year % 4 == 0):
+            numDays += 1
+
+        # find first day of previous month if necessary
+        if (isPrev == True):
+            # find weekday of first day of month
+            dayColumn = numDays % 7
+            if (dayColumn != 1):
+                if (dayColumn == 0):
+                    dayColumn = 6
+                else:
+                    dayColumn -= 1
+                if (weekday - dayColumn < 0):
+                    weekday += 7 - dayColumn
+                else:
+                    weekday -= dayColumn
+
+        self.lastDayOfPrevMonth = weekday - 1
+        if (self.lastDayOfPrevMonth < 0):
+            self.lastDayOfPrevMonth = 6
+
+        # reposition day numbers
+        for day in range(1, numDays + 1):
+            self.dayNumTextItems[day - 1].setPlainText(str(day))
+            if (day == 10):
+                dayNumX = self.DAY_WIDTH * 0.80
+            
+            self.dayNumTextItems[day - 1].setPos(dayNumX + weekday * self.DAY_WIDTH, dayNumY)
+
+            if (weekday == 6):
+                weekday = 0
+                dayNumY += dayHeight
+            else:
+                weekday += 1
+        # blank any day numbers the month shouldn't display
+        while (day < 31):
+            day += 1
+            self.dayNumTextItems[day - 1].setPlainText("")
+
+        self.firstDayOfNextMonth = weekday
+
+    # display previous month
+    def prevMonth(self):
+        # update display month and display year
+        self.month -= 1
+        if (self.month < 1):
+            self.month = 12
+            self.year -= 1
+
+        # disable monthBack button if 4-month back limit has been reached
+        if (self.year == self.yearLimit and self.month == self.monthLimit):
+            self.monthBackButton.setEnabled(False)
+
+        self.monthChange(self.lastDayOfPrevMonth, True)    
+
+    # display next month
+    def nextMonth(self):
+        # update display month and display year
+        self.month += 1
+        if (self.month > 12):
+            self.month = 1
+            self.year += 1
+
+        # ensure monthBack button is enabled
+        if (not self.monthBackButton.isEnabled()):
+            self.monthBackButton.setEnabled(True)
+
+        self.monthChange(self.firstDayOfNextMonth, False)
 
     # opens Courses dialog
     def courses(self):
@@ -262,9 +444,15 @@ class MainWindow(QWidget):
     # since it is called so frequently, it is used to track the current date
     def event(self, e):
         
-        # update current date if necessary
+        # update current date and month limit if necessary
         if (self.currentDate.tm_mday != time.localtime().tm_mday): 
             self.currentDate.tm_mday = time.localtime()
+
+            self.monthLimit = self.currrentDate.tm_mon
+            self.yearLimit = self.currentDate.tm_year
+            if (self.monthLimit <= 0):
+                self.yearLimit -= 1
+                self.monthLimit = 12 + self.monthLimit
 
         # handle events
         return super().event(e)
@@ -307,7 +495,7 @@ class MainWindow(QWidget):
         # Otherwise convert the string into a date
         return date.fromisoformat(value)
 
-class itemListDlg(QWidget):
+class coursesDlg(QWidget):
 #    currently unused
 #    closeMsg = pyqtSignal()
 
