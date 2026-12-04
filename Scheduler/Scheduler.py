@@ -22,6 +22,7 @@ from PyQt5.QtCore import Qt, QSize, QDate, pyqtSignal
 # QPen used for drawing lines and outlines
 # QColor can be used for customizing QGraphics item colors
 # QFont used for customizing fonts, including QGraphicsScene text fonts
+# QIcon is how Qt makes use of images (bmp, jpg, ...)
 from PyQt5.QtGui import QBrush, QPen, QColor, QFont, QIcon
 
 # QApplication is application object, holds event loop
@@ -103,6 +104,12 @@ class MainWindow(QWidget):
             self.yearLimit -= 1
             self.monthLimit = 12 + self.monthLimit
 
+        # Create the save system
+        self.save_file = SaveFile()
+
+        # Load all saved courses and their tasks
+        self.course_list = self.save_file.load()
+
         # main layout box
         self.vbox = QVBoxLayout(self)
 
@@ -116,12 +123,6 @@ class MainWindow(QWidget):
         # =========================================
         # rest of MainWindow initialization
         # =========================================
-
-        # Create the save system
-        self.save_file = SaveFile()
-
-        # Load all saved courses and their tasks
-        self.course_list = self.save_file.load()
 
         # set main window caption
         self.setWindowTitle("Key Item Schedule")
@@ -432,7 +433,7 @@ class MainWindow(QWidget):
 
     # opens Courses dialog
     def courses(self):
-        self.dlg = coursesDlg()
+        self.dlg = coursesDlg(self.save_file, self.course_list)
         self.dlg.setWindowModality(Qt.ApplicationModal)
         #self.dlg.closeMsg.connect(self.onItemListClosed) # used for receiving msg from child
         self.dlg.show()
@@ -496,11 +497,12 @@ class MainWindow(QWidget):
         return date.fromisoformat(value)
 
 class coursesDlg(QWidget):
-#    currently unused
-#    closeMsg = pyqtSignal()
-    courseList = objects.Courselist()
-    def __init__(self):
+    def __init__(self, save_file: SaveFile, course_list: Courselist):
         super().__init__() # import base class members
+
+        # create pointers to MainWindow's save_file and course_list vars
+        self.save_file = save_file
+        self.course_list = course_list
 
         # set dialog caption and dims
         self.setWindowTitle("Courses")
@@ -522,9 +524,19 @@ class coursesDlg(QWidget):
         coursesLabel.setFont(font)
         coursesVBox.addWidget(coursesLabel)
 
-        # display course list
+        # init course list
         self.courseListView = QListWidget()
         self.courseListView.itemSelectionChanged.connect(self.enableButtons)
+
+        # get head
+        course = self.course_list.head
+
+        # add course names to listView
+        while (type(course) != type(None)):
+            self.courseListView.addItem(course.name)
+            course = course.next
+
+        # display course list
         coursesVBox.addWidget(self.courseListView)
 
         coursesHBox.addLayout(coursesVBox)
@@ -552,6 +564,7 @@ class coursesDlg(QWidget):
         # create save button
         saveButton = QPushButton("Save")
         saveButton.setFixedSize(QSize(75, 24))
+        saveButton.clicked.connect(self.saveCourses)
         courseControlVBox.addWidget(saveButton)
 
         coursesHBox.addLayout(courseControlVBox)
@@ -570,7 +583,7 @@ class coursesDlg(QWidget):
     # get course name and code from addCourse dialog and add to course list
     def receiveCourse(self, courseName, courseCode):
         tempCourse = objects.Course(courseCode, courseName)
-        self.courseList.add_course(tempCourse)
+        self.course_list.add_course(tempCourse)
         self.courseListView.addItem(courseName) # display course name in list view
 
     # delete the selected course
@@ -581,11 +594,15 @@ class coursesDlg(QWidget):
         name = self.courseListView.takeItem(selectedRow).text()
 
         # delete course from CourseList
-        self.courseList.remove_course(name)
+        self.course_list.remove_course(name)
 
         # disable edit and delete buttons if all courses removed
         if (self.courseListView.count() == 0):
             self.disableButtons()
+
+    # saves course_list
+    def saveCourses(self):
+        self.save_file.save(self.course_list)
 
     # enable the edit and delete buttons when a course is selected
     def enableButtons(self):
