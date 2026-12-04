@@ -498,7 +498,7 @@ class MainWindow(QWidget):
 class coursesDlg(QWidget):
 #    currently unused
 #    closeMsg = pyqtSignal()
-
+    courseList = objects.Courselist()
     def __init__(self):
         super().__init__() # import base class members
 
@@ -566,7 +566,7 @@ class coursesDlg(QWidget):
     # get course name and code from addCourse dialog and add to course list
     def receiveCourse(self, courseName, courseCode):
         tempCourse = objects.Course(courseCode, courseName)
-        self.courseList.add_task(tempCourse)
+        self.courseList.add_course(tempCourse)
         self.courseListView.addItem(courseName) # display course name in list view
 
 class addCourseDlg(QWidget):
