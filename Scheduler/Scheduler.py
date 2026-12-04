@@ -2,7 +2,12 @@
 # needed for the calendar display
 # WARNING: This module considers Monday to be the first day of the week
 import time
-from datetime import timedelta
+from datetime import date, timedelta
+
+# Import the save system and object classes
+from FileSave import SaveFile
+from objects import Course, Task, Courselist
+
 
 # Qt holds Qt namespace constants
 # constants so far used for color and box layout alignment
@@ -51,6 +56,12 @@ class MainWindow(QWidget):
     def __init__(self):
         # inherit base class members
         super().__init__()
+
+        # Create the save system
+        self.save_file = SaveFile()
+
+        # Load all saved courses and their tasks
+        self.course_list = self.save_file.load()
 
         # set main window caption
         self.setWindowTitle("Key Item Schedule")
@@ -195,29 +206,41 @@ class MainWindow(QWidget):
         grid_start = calendar_bars.first_visible_sunday(year, month)
         lanes_by_row = {}
 
-        #TODO: Replace sample with loop that draws bars for the saved assignments
-        sample_name = "Calc II homework"
-        sample_start = grid_start + timedelta(days=12)
-        sample_do_by = grid_start + timedelta(days=14)
-        sample_due = grid_start + timedelta(days=15)
+        # Retrieve all saved tasks
+        tasks = self.get_all_tasks()
 
-        segments = calendar_bars.split_date_range(sample_start, sample_due, grid_start, week_count)
-        calendar_bars.draw_assignment_bars(self.scene, segments, DAY_WIDTH, DAY_HEIGHT, 
-                                           DAY_LABEL_HEIGHT, sample_name, grid_start=grid_start, 
-                                           start_date=sample_start, do_by_date=sample_do_by, 
-                                           due_date=sample_due, lanes_by_row=lanes_by_row)
+        # Loop through every task
+        for task in tasks:
 
-        sample_name2 = "Programming lab"
-        lab_start = grid_start + timedelta(days=13)
-        lab_do_by = grid_start + timedelta(days=14)
-        lab_due = grid_start + timedelta(days=15)
+            # Convert the task dates into Python date objects
+            start_date = self.convert_date(task.start_time)
+            do_by_date = self.convert_date(task.do_by)
+            due_date = self.convert_date(task.end_time)
+            
+            # Determine which calendar cells the task occupies
+            segments = calendar_bars.split_date_range(
+                start_date,
+                due_date,
+                grid_start,
+                week_count
+            )
 
-        lab_segments = calendar_bars.split_date_range(lab_start, lab_due, grid_start, week_count)
-        calendar_bars.draw_assignment_bars(self.scene, lab_segments, DAY_WIDTH, DAY_HEIGHT, 
-                                                   DAY_LABEL_HEIGHT, sample_name2, grid_start=grid_start, 
-                                                   start_date=lab_start, do_by_date=lab_do_by, 
-                                                   due_date=lab_due, lanes_by_row=lanes_by_row)
+            # Draw the task's calendar bars
+            calendar_bars.draw_assignment_bars(
+                self.scene,
+                segments,
+                DAY_WIDTH,
+                DAY_HEIGHT,
+                DAY_LABEL_HEIGHT,
+                task.name,
+                grid_start=grid_start,
+                start_date=start_date,
+                do_by_date=do_by_date,
+                due_date=due_date,
+                lanes_by_row=lanes_by_row
+            )
 
+        
         # create view for the scene and add it to horizontal layout
         view = QGraphicsView(self.scene)
         vbox.addWidget(view)
@@ -246,10 +269,47 @@ class MainWindow(QWidget):
         # handle events
         return super().event(e)
 
-# dialog that displays courses and allows the user to add, edit and delete courses
-# the user will also be able to save any changes from here
-class coursesDlg(QWidget):
-    courseList = objects.Courselist() # course list
+    def get_all_tasks(self):
+
+        # Create a list to temporarily hold all tasks
+        tasks = []
+
+        # Start at the first course
+        course = self.course_list.head
+
+        # Loop through every course
+        while course != None:
+
+            # Start at the first task in this course
+            task = course.head
+
+            # Loop through every task in this course
+            while task != None:
+
+                # Add the task object to our temporary list
+                tasks.append(task)
+
+                # Move to the next task
+                task = task.next
+
+            # Move to the next course
+            course = course.next
+
+        # Return all collected task objects
+        return tasks
+
+    def convert_date(self, value):
+
+        # If the value is already a date, return it
+        if isinstance(value, date):
+            return value
+
+        # Otherwise convert the string into a date
+        return date.fromisoformat(value)
+
+class itemListDlg(QWidget):
+#    currently unused
+#    closeMsg = pyqtSignal()
 
     def __init__(self):
         super().__init__() # import base class members

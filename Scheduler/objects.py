@@ -80,7 +80,7 @@ class Courselist:
         self.head = None
         self.tail = None
 
-    def add_task(self, course):
+    def add_course(self, course):
 
         # If the list is empty
         if self.head == None:
@@ -93,5 +93,34 @@ class Courselist:
             course.prev = self.tail
 
             # Update the tail
-            self.tail = course     
+            self.tail = course
+
+    def remove_course(self, name):
+
+        curr = self.head
+
+        while curr != None:
+
+            if curr.name == name:
+
+                # Update previous node
+                if curr.prev != None:
+                    curr.prev.next = curr.next
+                else:
+                    self.head = curr.next
+
+                # Update next node
+                if curr.next != None:
+                    curr.next.prev = curr.prev
+                else:
+                    self.tail = curr.prev
+
+                curr.prev = None
+                curr.next = None
+
+                return True
+
+            curr = curr.next
+
+        return False     
 
