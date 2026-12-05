@@ -553,6 +553,7 @@ class coursesDlg(QWidget):
         # create Edit Course button
         self.editCourseButton = QPushButton("Edit")
         self.editCourseButton.setFixedSize(QSize(75, 24))
+        self.editCourseButton.clicked.connect(self.editCourse)
         courseControlVBox.addWidget(self.editCourseButton)
 
         # create Delete Course button
@@ -585,6 +586,14 @@ class coursesDlg(QWidget):
         tempCourse = objects.Course(courseCode, courseName)
         self.course_list.add_course(tempCourse)
         self.courseListView.addItem(courseName) # display course name in list view
+
+    # open task dialog for the selected course
+    def editCourse(self):
+        self.dlg = tasksDlg(self.save_file,
+                        self.course_list,
+                          self.courseListView.item(self.courseListView.currentRow()).text())
+        self.dlg.setWindowModality(Qt.ApplicationModal)
+        self.dlg.show()
 
     # delete the selected course
     def deleteCourse(self):
@@ -690,6 +699,64 @@ class addCourseDlg(QWidget):
     def addCourse(self):
         self.sendCourse.emit(self.courseName, self.courseCode)
         self.close()
+
+class tasksDlg(QWidget):
+    def __init__(self, save_file: SaveFile, course_list: Courselist, courseName: str):
+        super().__init__() # inherit base class members
+
+        # create local pointers to MainWindow's save_file and course_list vars
+        self.save_file = save_file
+        self.course_list = course_list
+
+        # set dialog caption and dims
+        self.setWindowTitle("Course Tasks")
+        self.setFixedSize(481, 356)
+
+        # create main layout box
+        tasksHBox = QHBoxLayout(self)
+
+        # create task list layout box
+        tasksVBox = QVBoxLayout()
+
+        # init label font
+        font = QFont()
+        font.setBold(True)
+        font.setPointSizeF(9)
+
+        # draw course name above the tasks list
+        courseLabel = QLabel(courseName)
+        courseLabel.setFont(font)
+        tasksVBox.addWidget(courseLabel)
+
+        # init task list
+        self.taskListView = QListWidget()
+
+        # display task list
+        tasksVBox.addWidget(self.taskListView)
+
+        tasksHBox.addLayout(tasksVBox)
+
+        # create layout box for the add, edit, delete and save buttons
+        taskControlVBox = QVBoxLayout()
+
+        # create Add Task button
+        addTaskButton = QPushButton("Add")
+        addTaskButton.setFixedSize(QSize(75, 24))
+        taskControlVBox.addWidget(addTaskButton)
+
+        # create Delete Task button
+        self.deleteTaskButton = QPushButton("Delete")
+        self.deleteTaskButton.setFixedSize(QSize(75, 24))
+        taskControlVBox.addWidget(self.deleteTaskButton)
+
+        # create save button
+        saveButton = QPushButton("Save")
+        saveButton.setFixedSize(QSize(75, 24))
+        taskControlVBox.addWidget(saveButton)
+
+        tasksHBox.addLayout(taskControlVBox)
+
+        self.setLayout(tasksHBox)
 
 class AddItemsDlg(QWidget):
     def __init__(self):
