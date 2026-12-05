@@ -1,3 +1,28 @@
+from enum import Enum
+
+# class used to show what part of the task a payload object represents.
+class TaskType(Enum):
+    START = 0
+    END = 1
+    DO_BY = 2
+
+# class to hold data about the tasks to be put into day objects
+# so day objects do not need to hold full task objects.
+class taskPayload:
+    def __init__(self, name: String, time : int, task_type: TaskType):
+        self.name = name
+        self.time = time
+        self.task_type = task_type
+
+    def get_name(self):
+        return self.name
+
+    def get_time(self):
+        return self.time
+
+    def get_task_type(self):
+        return self.task_type
+
 # class representing a day.
 # holds information about what tasks start and end on the specified day.
 # also holds information about when the user wants to get the work done.
@@ -7,19 +32,19 @@ class Day:
         self.end_tasks = []
         self.do_by_tasks = []
 
-    # adds a task to the list with its start time and date.
+    # adds a task payload to the list with its start time.
     def add_start(self, start_task):
         self.start_tasks.append(start_task)
 
-    # adds a task to the list with its end time and date.
+    # adds a task payload to the list with its end time.
     def add_end(self, end_task):
             self.end_tasks.append(end_task)
 
-    # adds a task to the list with its do by time and date.
+    # adds a task payload to the list with its do by time.
     def add_do_by(self, do_by_task):
             self.do_by_tasks.append(do_by_task)
 
-    # deletes task in start end and do_by givin the tasks name
+    # deletes task payload in start end and do_by givin the tasks name.
     def delete_start(self, task_name):
         for i in len(self.start_tasks):
             if self.start_tasks[i].name == task_name:
