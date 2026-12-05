@@ -1,5 +1,6 @@
 from datetime import date, timedelta
-from PyQt5.QtGui import QBrush, QColor
+from PyQt5.QtGui import QBrush, QColor, QPen
+from PyQt5.QtWidgets import QGraphicsItem
 from calendar import monthrange
 
 BAR_SIDE_PADDING = 3
@@ -8,6 +9,8 @@ BAR_HEIGHT = 40
 BAR_TEXT_PADDING = 2
 BAR_LANE_GAP = 4
 BAR_FILL_COLOR = "#CFE2FF"
+DO_BY_DOT_COLOR = "#D32F2F"
+DO_BY_DOT_SIZE = 10
 
 def split_date_range(start_date: date, due_date: date, grid_start: date, week_count: int)-> list[tuple[int, int, int]]:
     """
@@ -114,29 +117,28 @@ def reserve_lane(
 
 def draw_assignment_bars(
     scene, segments, day_width, day_height, header_height, assignment_name,
-    grid_start: date, start_date: date, do_by_date: date, due_date: date,
-    *, lanes_by_row: dict[int, list[set[int]]],
-) -> None:
+    grid_start: date, do_by_date: date,
+    *, lanes_by_row: dict[int, list[set[int]]], hidden_by_row: dict[int, list[str]]
+) -> list[QGraphicsItem]:
     """
-    Purpose: Draw an assignment's weekly bars, title, and milestone labels.
-    Input: The scene, weekly segments, grid dimensions, assignment name and dates,
+    Purpose: Draw an assignment's weekly bars, title, and do-by marker.
+    Input: The scene, weekly segments, grid dimensions, assignment name, do-by date,
         and shared lane occupancy.
-    Output: None. Adds bars and labels to the scene and reserves their lanes.
+    Output: A list of the bars, titles, and any do-by dot added to the scene.
     Assumptions: Segments use the supplied grid's Sunday-first coordinates.
         Share the same lane dictionary for all assignments in one calendar draw.
     Author: Kevin Le
     """
-    milestones = ((start_date, "Start"),
-                  (do_by_date, "Do by"),
-                  (due_date, "Due"))
+    do_by_offset = (do_by_date - grid_start).days
+    do_by_row = do_by_offset // 7
+    do_by_column = do_by_offset % 7
 
-    labels_by_day = {}
+    dot_color = QColor(DO_BY_DOT_COLOR)
+    dot_pen = QPen(dot_color)
+    dot_brush = QBrush(dot_color)
 
-    for milestone_date, text in milestones:
-        day_offset = (milestone_date - grid_start).days
-        day_labels = labels_by_day.setdefault(day_offset, [])
-        day_labels.append(text)
-    
+    bar_items = []
+
     for row, first_column, last_column in segments:
         lane = reserve_lane(lanes_by_row, row, first_column, last_column)
         x = first_column * day_width + BAR_SIDE_PADDING
@@ -144,6 +146,14 @@ def draw_assignment_bars(
         lane_height = BAR_HEIGHT + BAR_LANE_GAP
         lane_offset = lane * lane_height
         y = row_top + BAR_TOP_OFFSET + lane_offset
+
+        row_bottom = row_top + day_height
+        bar_bottom = y + BAR_HEIGHT + BAR_TEXT_PADDING
+
+        if bar_bottom > row_bottom:
+            hidden_names = hidden_by_row.setdefault(row, [])
+            hidden_names.append(assignment_name)
+            continue
 
         days_wide = last_column - first_column + 1
         total_padding = BAR_SIDE_PADDING * 2
@@ -153,19 +163,44 @@ def draw_assignment_bars(
         fill = QBrush(QColor(BAR_FILL_COLOR))
         bar.setBrush(fill)
 
+        bar_items.append(bar)
+
         label = scene.addSimpleText(assignment_name)
         label_y = y + BAR_TEXT_PADDING
         label.setPos(x + BAR_SIDE_PADDING, label_y)
+        bar_items.append(label)
 
-        for column in range(first_column, last_column + 1):
-            day_offset = row * 7 + column
-            day_labels = labels_by_day.get(day_offset)
+        if row == do_by_row and first_column <= do_by_column <= last_column:
+            cell_center = (do_by_column + 0.5) * day_width
+            dot_x = cell_center - DO_BY_DOT_SIZE / 2
+            dot_y = y + BAR_HEIGHT - DO_BY_DOT_SIZE - BAR_TEXT_PADDING
 
-            if day_labels:
-                marker_text = " / ".join(day_labels)
-                marker = scene.addSimpleText(marker_text)
-                marker_height = marker.boundingRect().height()
-                marker_y = y + BAR_HEIGHT - marker_height - BAR_TEXT_PADDING
-                cell_left = column * day_width
-                marker_x = cell_left + 2 * BAR_SIDE_PADDING
-                marker.setPos(marker_x, marker_y)
+            dot = scene.addEllipse(
+                dot_x, dot_y, DO_BY_DOT_SIZE, DO_BY_DOT_SIZE,
+                dot_pen, dot_brush,
+            )
+            bar_items.append(dot)
+
+    return bar_items
+
+def draw_overflow_indicators(scene, hidden_by_row, day_height, header_height):
+    """
+    Purpose: Draw a "+N more" indicator for each week with hidden assignments.
+    Input: The graphics scene, hidden assignment names grouped by week row,
+        the height of each week row, and the calendar header height.
+    Output: A list of the indicators added to the scene. Each indicator's
+        tooltip lists the hidden assignments for that week.
+    Assumptions: Week row indexes start at zero. Each row in hidden_by_row
+        has at least one hidden assignment.
+    Author: Kevin Le
+    """
+    indicators = []
+
+    for row, names in hidden_by_row.items():
+        row_top = header_height + row * day_height
+        indicator = scene.addSimpleText(f"+{len(names)} more")
+        indicator.setPos(BAR_SIDE_PADDING, row_top + BAR_TEXT_PADDING)
+        indicator.setToolTip("\n".join(names))
+        indicators.append(indicator)
+
+    return indicators

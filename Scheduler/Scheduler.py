@@ -176,6 +176,8 @@ class MainWindow(QWidget):
 
         # create graphics scene
         scene = QGraphicsScene(0, 0, self.CALENDAR_WIDTH, self.CALENDAR_HEIGHT)
+        self.scene = scene
+        self.bar_items = []
 
         # give the day labels a different background color from the rest of the calendar
         dayLabelRect = QGraphicsRectItem(0, 0, self.CALENDAR_WIDTH, self.DAY_LABEL_HEIGHT)
@@ -278,44 +280,8 @@ class MainWindow(QWidget):
         if (self.firstDayOfNextMonth > 6):
             self.firstDayOfNextMonth = 0
 
-        grid_start = calendar_bars.first_visible_sunday(self.year, self.month)
-        lanes_by_row = {}
+        self.redraw_assignment_bars(week_count, dayHeight)
 
-        # Retrieve all saved tasks
-        tasks = self.get_all_tasks()
-
-        # Loop through every task
-        for task in tasks:
-
-            # Convert the task dates into Python date objects
-            start_date = self.convert_date(task.start_time)
-            do_by_date = self.convert_date(task.do_by)
-            due_date = self.convert_date(task.end_time)
-            
-            # Determine which calendar cells the task occupies
-            segments = calendar_bars.split_date_range(
-                start_date,
-                due_date,
-                grid_start,
-                week_count
-            )
-
-            # Draw the task's calendar bars
-            calendar_bars.draw_assignment_bars(
-                scene,
-                segments,
-                self.DAY_WIDTH,
-                dayHeight,
-                self.DAY_LABEL_HEIGHT,
-                task.name,
-                grid_start=grid_start,
-                start_date=start_date,
-                do_by_date=do_by_date,
-                due_date=due_date,
-                lanes_by_row=lanes_by_row
-            )
-
-        
         # create view for the scene and add it to horizontal layout
         view = QGraphicsView(scene)
         self.vbox.addWidget(view)
@@ -323,6 +289,39 @@ class MainWindow(QWidget):
         # initialize window layout
         self.setLayout(self.vbox)
 
+    def redraw_assignment_bars(self, week_count, day_height):
+        for item in self.bar_items:
+            self.scene.removeItem(item)
+        self.bar_items.clear()
+
+        grid_start = calendar_bars.first_visible_sunday(self.year, self.month)
+        lanes_by_row = {}
+        hidden_by_row = {}
+        tasks = self.get_all_tasks()
+
+        for task in tasks:
+            start_date = self.convert_date(task.start_time)
+            do_by_date = self.convert_date(task.do_by)
+            due_date = self.convert_date(task.end_time)
+
+            segments = calendar_bars.split_date_range(start_date, due_date, grid_start, week_count)
+
+            items = calendar_bars.draw_assignment_bars(
+                self.scene,
+                segments,
+                self.DAY_WIDTH,
+                day_height,
+                self.DAY_LABEL_HEIGHT,
+                task.name,
+                grid_start=grid_start,
+                do_by_date=do_by_date,
+                lanes_by_row=lanes_by_row,
+                hidden_by_row=hidden_by_row
+            )
+            self.bar_items.extend(items)
+        indicators = calendar_bars.draw_overflow_indicators(self.scene, hidden_by_row, day_height,
+                                                            self.DAY_LABEL_HEIGHT)
+        self.bar_items.extend(indicators)
     # change the displayed month
     # meant to be called by prevMonth() and nextMonth() only
     #
@@ -402,6 +401,7 @@ class MainWindow(QWidget):
             self.dayNumTextItems[day - 1].setPlainText("")
 
         self.firstDayOfNextMonth = weekday
+        self.redraw_assignment_bars(week_count, dayHeight)
 
     # display previous month
     def prevMonth(self):
@@ -435,11 +435,13 @@ class MainWindow(QWidget):
     def courses(self):
         self.dlg = coursesDlg(self.save_file, self.course_list)
         self.dlg.setWindowModality(Qt.ApplicationModal)
-        #self.dlg.closeMsg.connect(self.onItemListClosed) # used for receiving msg from child
+        self.dlg.tasksChanged.connect(self.refresh_assignment_bars)
         self.dlg.show()
 
-    #def onItemListClosed(self):
-        #self.drawCalendar()
+    def refresh_assignment_bars(self):
+        week_count = calendar_bars.month_week_count(self.year, self.month)
+        day_height = self.GRID_HEIGHT / week_count
+        self.redraw_assignment_bars(week_count, day_height)
     
     # event handler for the main window
     # since it is called so frequently, it is used to track the current date
@@ -497,6 +499,8 @@ class MainWindow(QWidget):
         return date.fromisoformat(value)
 
 class coursesDlg(QWidget):
+    tasksChanged = pyqtSignal()
+
     def __init__(self, save_file: SaveFile, course_list: Courselist):
         super().__init__() # import base class members
 
@@ -593,6 +597,7 @@ class coursesDlg(QWidget):
                         self.course_list,
                           self.courseListView.item(self.courseListView.currentRow()).text())
         self.dlg.setWindowModality(Qt.ApplicationModal)
+        self.dlg.tasksChanged.connect(self.tasksChanged.emit)
         self.dlg.show()
 
     # delete the selected course
@@ -603,7 +608,8 @@ class coursesDlg(QWidget):
         name = self.courseListView.takeItem(selectedRow).text()
 
         # delete course from CourseList
-        self.course_list.remove_course(name)
+        if self.course_list.remove_course(name):
+            self.tasksChanged.emit()
 
         # disable edit and delete buttons if all courses removed
         if (self.courseListView.count() == 0):
@@ -701,6 +707,9 @@ class addCourseDlg(QWidget):
         self.close()
 
 class tasksDlg(QWidget):
+    # Task handlers emit this after updating the shared course list successfully.
+    tasksChanged = pyqtSignal()
+
     def __init__(self, save_file: SaveFile, course_list: Courselist, courseName: str):
         super().__init__() # inherit base class members
 
