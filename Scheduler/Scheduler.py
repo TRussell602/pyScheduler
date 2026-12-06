@@ -280,7 +280,7 @@ class MainWindow(QWidget):
         if (self.firstDayOfNextMonth > 6):
             self.firstDayOfNextMonth = 0
 
-        self.redraw_assignment_bars(week_count, dayHeight)
+        self.render_assignment_bars(week_count, dayHeight)
 
         # create view for the scene and add it to horizontal layout
         view = QGraphicsView(scene)
@@ -289,7 +289,7 @@ class MainWindow(QWidget):
         # initialize window layout
         self.setLayout(self.vbox)
 
-    def redraw_assignment_bars(self, week_count, day_height):
+    def render_assignment_bars(self, week_count, day_height):
         for item in self.bar_items:
             self.scene.removeItem(item)
         self.bar_items.clear()
@@ -401,7 +401,7 @@ class MainWindow(QWidget):
             self.dayNumTextItems[day - 1].setPlainText("")
 
         self.firstDayOfNextMonth = weekday
-        self.redraw_assignment_bars(week_count, dayHeight)
+        self.render_assignment_bars(week_count, dayHeight)
 
     # display previous month
     def prevMonth(self):
@@ -441,7 +441,7 @@ class MainWindow(QWidget):
     def refresh_assignment_bars(self):
         week_count = calendar_bars.month_week_count(self.year, self.month)
         day_height = self.GRID_HEIGHT / week_count
-        self.redraw_assignment_bars(week_count, day_height)
+        self.render_assignment_bars(week_count, day_height)
     
     # event handler for the main window
     # since it is called so frequently, it is used to track the current date
@@ -507,6 +507,7 @@ class coursesDlg(QWidget):
         # create pointers to MainWindow's save_file and course_list vars
         self.save_file = save_file
         self.course_list = course_list
+        self.calendar_refresh_pending = False
 
         # set dialog caption and dims
         self.setWindowTitle("Courses")
@@ -597,7 +598,7 @@ class coursesDlg(QWidget):
                         self.course_list,
                           self.courseListView.item(self.courseListView.currentRow()).text())
         self.dlg.setWindowModality(Qt.ApplicationModal)
-        self.dlg.tasksChanged.connect(self.tasksChanged.emit)
+        self.dlg.tasksChanged.connect(self.mark_calendar_refresh_pending)
         self.dlg.show()
 
     # delete the selected course
@@ -609,11 +610,37 @@ class coursesDlg(QWidget):
 
         # delete course from CourseList
         if self.course_list.remove_course(name):
-            self.tasksChanged.emit()
+            self.mark_calendar_refresh_pending()
 
         # disable edit and delete buttons if all courses removed
         if (self.courseListView.count() == 0):
             self.disableButtons()
+
+    def mark_calendar_refresh_pending(self):
+        """
+        Purpose: Record that a task change requires a calendar refresh.
+        Input: None beyond the Courses dialog instance.
+        Output: None. Sets calendar_refresh_pending to True.
+        Assumptions: The shared course list has already been updated.
+        Author: Kevin Le
+        """
+        self.calendar_refresh_pending = True
+
+    def closeEvent(self, event):
+        """
+        Purpose: Request one calendar refresh when the Courses dialog closes
+            after changes that affect assignment bars.
+        Input: The Qt close event for the Courses dialog.
+        Output: None. Clears the pending flag and emits tasksChanged once
+            if the close event is accepted and a refresh is pending.
+        Assumptions: Qt calls this method when a close is requested.
+        Author: Kevin Le
+        """
+        super().closeEvent(event)
+
+        if event.isAccepted() and self.calendar_refresh_pending:
+            self.calendar_refresh_pending = False
+            self.tasksChanged.emit()
 
     # saves course_list
     def saveCourses(self):
