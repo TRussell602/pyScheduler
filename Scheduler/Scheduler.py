@@ -27,6 +27,7 @@ from PyQt5.QtGui import QBrush, QPen, QColor, QFont, QIcon
 
 # QApplication is application object, holds event loop
 # QWidget is the basic control class
+# QMessageBox is for simple dialogs
 # QVBoxLayout used for setting window vertical layout
 # QHBoxLayout used for setting window horizontal layout
 # QGraphicsScene is a region where graphics are rendered
@@ -39,10 +40,10 @@ from PyQt5.QtGui import QBrush, QPen, QColor, QFont, QIcon
 # QListWidget is a control that displays a list of values (strings, ints, etc.)
 from PyQt5.QtWidgets import (
     QApplication, 
-    QWidget,
+    QWidget, QMessageBox,
     QVBoxLayout, QHBoxLayout,
     QGraphicsScene, QGraphicsView, QGraphicsLineItem, QGraphicsRectItem,
-    QPushButton, QLabel, QLineEdit, QDateTimeEdit, QListWidget
+    QPushButton, QLabel, QLineEdit, QTextEdit, QDateTimeEdit, QListWidget
 )
 
 import calendar_bars
@@ -433,7 +434,7 @@ class MainWindow(QWidget):
 
     # opens Courses dialog
     def courses(self):
-        self.dlg = coursesDlg(self.save_file, self.course_list)
+        self.dlg = CoursesDlg(self.save_file, self.course_list)
         self.dlg.setWindowModality(Qt.ApplicationModal)
         #self.dlg.closeMsg.connect(self.onItemListClosed) # used for receiving msg from child
         self.dlg.show()
@@ -496,7 +497,7 @@ class MainWindow(QWidget):
         # Otherwise convert the string into a date
         return date.fromisoformat(value)
 
-class coursesDlg(QWidget):
+class CoursesDlg(QWidget):
     def __init__(self, save_file: SaveFile, course_list: Courselist):
         super().__init__() # import base class members
 
@@ -576,10 +577,10 @@ class coursesDlg(QWidget):
 
     # open addCourse dialog
     def addCourse(self):
-        self.dlg = addCourseDlg()
-        self.dlg.setWindowModality(Qt.ApplicationModal)
-        self.dlg.sendCourse.connect(self.receiveCourse)
-        self.dlg.show()
+        self.addCourseDlg = AddCourseDlg()
+        self.addCourseDlg.setWindowModality(Qt.ApplicationModal)
+        self.addCourseDlg.sendCourse.connect(self.receiveCourse)
+        self.addCourseDlg.show()
 
     # get course name and code from addCourse dialog and add to course list
     def receiveCourse(self, courseName, courseCode):
@@ -589,11 +590,14 @@ class coursesDlg(QWidget):
 
     # open task dialog for the selected course
     def editCourse(self):
-        self.dlg = tasksDlg(self.save_file,
-                        self.course_list,
-                          self.courseListView.item(self.courseListView.currentRow()).text())
-        self.dlg.setWindowModality(Qt.ApplicationModal)
-        self.dlg.show()
+        name = self.courseListView.item(self.courseListView.currentRow()).text()
+        course = self.course_list.head
+        while (name != course.name):
+            course = course.next
+        
+        self.editCourseDlg = TasksDlg(self.save_file, self.course_list, course)
+        self.editCourseDlg.setWindowModality(Qt.ApplicationModal)
+        self.editCourseDlg.show()
 
     # delete the selected course
     def deleteCourse(self):
@@ -612,6 +616,10 @@ class coursesDlg(QWidget):
     # saves course_list
     def saveCourses(self):
         self.save_file.save(self.course_list)
+        dlg = QMessageBox(self)
+        dlg.setWindowTitle("Done")
+        dlg.setText("Courses saved!")
+        dlg.exec()
 
     # enable the edit and delete buttons when a course is selected
     def enableButtons(self):
@@ -624,9 +632,7 @@ class coursesDlg(QWidget):
         self.deleteCourseButton.setEnabled(False)
         self.editCourseButton.setEnabled(False)
 
-class addCourseDlg(QWidget):
-    courseName = "" # stores course name
-    courseCode = "" # stores course code
+class AddCourseDlg(QWidget):
     sendCourse = pyqtSignal(str, str) # signal used to send course info to parent window
     def __init__(self):
         super().__init__() #inherit base class members
@@ -653,10 +659,9 @@ class addCourseDlg(QWidget):
         rowTop.addWidget(namePrompt)
 
         # create line edit for receiving a course name
-        nameField = QLineEdit()
-        nameField.setFixedSize(QSize(130, 20))
-        nameField.textEdited.connect(self.updateName)
-        rowTop.addWidget(nameField)
+        self.nameField = QLineEdit()
+        self.nameField.setFixedSize(QSize(130, 20))
+        rowTop.addWidget(self.nameField)
 
         # prompt user to enter course number (ex. 2633)
         codePrompt = QLabel("Enter Course Number:")
@@ -664,10 +669,9 @@ class addCourseDlg(QWidget):
         rowMid.addWidget(codePrompt)
 
         # create line edit for receiving a course number
-        codeField = QLineEdit()
-        codeField.setFixedSize(QSize(130, 20))
-        codeField.textEdited.connect(self.updateCode)
-        rowMid.addWidget(codeField)
+        self.codeField = QLineEdit()
+        self.codeField.setFixedSize(QSize(130, 20))
+        rowMid.addWidget(self.codeField)
 
         # add cancel button
         cancelButton = QPushButton("Cancel")
@@ -687,26 +691,19 @@ class addCourseDlg(QWidget):
         mainVBox.addLayout(rowBottom)
         self.setLayout(mainVBox)
 
-    # store course name from the nameField
-    def updateName(self, name):
-        self.courseName = name
-
-    # store course code from the codeField
-    def updateCode(self, code):
-        self.courseCode = code
-
     # add course to course list and close dialog
     def addCourse(self):
-        self.sendCourse.emit(self.courseName, self.courseCode)
+        self.sendCourse.emit(self.nameField.text(), self.codeField.text())
         self.close()
 
-class tasksDlg(QWidget):
-    def __init__(self, save_file: SaveFile, course_list: Courselist, courseName: str):
+class TasksDlg(QWidget):
+    def __init__(self, save_file: SaveFile, course_list: Courselist, course: Course):
         super().__init__() # inherit base class members
 
         # create local pointers to MainWindow's save_file and course_list vars
         self.save_file = save_file
         self.course_list = course_list
+        self.course = course
 
         # set dialog caption and dims
         self.setWindowTitle("Course Tasks")
@@ -724,92 +721,220 @@ class tasksDlg(QWidget):
         font.setPointSizeF(9)
 
         # draw course name above the tasks list
-        courseLabel = QLabel(courseName)
+        courseLabel = QLabel(course.name)
         courseLabel.setFont(font)
         tasksVBox.addWidget(courseLabel)
 
         # init task list
         self.taskListView = QListWidget()
+        self.taskListView.itemSelectionChanged.connect(self.enableDelete)
+
+        # add task names to listView
+        task = course.head
+        while (type(task) != type(None)):
+            self.taskListView.addItem(task.name)
+            task = task.next
 
         # display task list
         tasksVBox.addWidget(self.taskListView)
 
         tasksHBox.addLayout(tasksVBox)
 
-        # create layout box for the add, edit, delete and save buttons
+        # create layout box for the add, delete and save buttons
         taskControlVBox = QVBoxLayout()
 
         # create Add Task button
         addTaskButton = QPushButton("Add")
         addTaskButton.setFixedSize(QSize(75, 24))
+        addTaskButton.clicked.connect(self.addTask)
         taskControlVBox.addWidget(addTaskButton)
 
         # create Delete Task button
         self.deleteTaskButton = QPushButton("Delete")
         self.deleteTaskButton.setFixedSize(QSize(75, 24))
+        self.deleteTaskButton.clicked.connect(self.deleteTask)
         taskControlVBox.addWidget(self.deleteTaskButton)
 
         # create save button
         saveButton = QPushButton("Save")
         saveButton.setFixedSize(QSize(75, 24))
+        saveButton.clicked.connect(self.saveCourses)
         taskControlVBox.addWidget(saveButton)
 
         tasksHBox.addLayout(taskControlVBox)
 
         self.setLayout(tasksHBox)
 
-class AddItemsDlg(QWidget):
+        self.disableDelete()
+
+    # opens an AddTask dialog
+    def addTask(self):
+        self.addTaskDlg = AddTaskDlg()
+        self.addTaskDlg.setWindowModality(Qt.ApplicationModal)
+        self.addTaskDlg.sendTask.connect(self.receiveTask)
+        self.addTaskDlg.show()
+
+    # adds newly created task to course and the listview
+    def receiveTask(self, task: Task):
+        self.course.add_task(task)
+        self.taskListView.addItem(task.name)
+
+    def deleteTask(self):
+        selectedRow = self.taskListView.currentRow()
+
+        # remove from ListView and retrieve task name
+        name = self.taskListView.takeItem(selectedRow).text()
+
+        # delete task from course
+        self.course.remove_task(name)
+
+        # disable delete button if all courses removed
+        if (self.taskListView.count() == 0):
+            self.disableDelete()
+
+    # saves course_list
+    def saveCourses(self):
+        self.save_file.save(self.course_list)
+        dlg = QMessageBox(self)
+        dlg.setWindowTitle("Done")
+        dlg.setText("Courses saved!")
+        dlg.exec()
+
+    def enableDelete(self):
+        if (not self.deleteTaskButton.isEnabled()):
+            self.deleteTaskButton.setEnabled(True)
+
+    def disableDelete(self):
+        self.deleteTaskButton.setEnabled(False)
+
+class AddTaskDlg(QWidget):
+    sendTask = pyqtSignal(Task) # signal used to send task info to parent window
     def __init__(self):
         super().__init__() # inherit base class members
 
-        # init dialog caption and dims
-        self.setWindowTitle("Add Item")
-        self.setFixedSize(QSize(300, 250))
+        # set dialog caption and set dims
+        self.setWindowTitle("Add Task")
+        self.setFixedSize(QSize(400, 220))
 
-        # create main dialog layout box
-        mainLayout = QHBoxLayout(self)
+        # get current time
+        presentTime = time.localtime()
 
-        # create column layout boxes
-        leftCol = QVBoxLayout()
-        rightCol = QVBoxLayout()
+        # create layout box for this dialog
+        mainVBox = QVBoxLayout(self)
 
-        # first row
-        labelClass = QLabel("Class:")
-        labelClass.setFixedSize(QSize(130, 20))
-        leftCol.addWidget(labelClass)
-        nameField = QLineEdit()
-        nameField.setFixedSize(QSize(130, 20))
-        rightCol.addWidget(nameField)
+        # create column VBoxes
+        nameHBox = QHBoxLayout()
+        descriptionHBox = QHBoxLayout()
+        startTimeHBox = QHBoxLayout()
+        endTimeHBox = QHBoxLayout()
+        doByHBox = QHBoxLayout()
+        okcancelHBox = QHBoxLayout()
 
-        # second row
-        labelDate = QLabel("Date:")
-        labelDate.setFixedSize(QSize(130, 20))
-        leftCol.addWidget(labelDate)
-        presentDate = time.localtime() # default to current date
-        datePicker = QDateTimeEdit(QDate(presentDate.tm_year, presentDate.tm_mon, presentDate.tm_mday))
-        datePicker.setFixedSize(QSize(130, 20))
-        rightCol.addWidget(datePicker)
+        # init label font
+        font = QFont()
+        font.setPointSizeF(9)
 
-        # third row
-        labelDesc = QLabel("Item Description:")
-        labelDesc.setFixedSize(QSize(130, 20))
-        leftCol.addWidget(labelDesc)
-        commentField = QLineEdit()
-        commentField.setFixedSize(QSize(130, 20))
-        rightCol.addWidget(commentField)
+        # prompt user to enter task name
+        namePrompt = QLabel("Enter Task (Ex. Term Test 3):")
+        namePrompt.setFont(font)
+        nameHBox.addWidget(namePrompt)
 
-        # fourth row
-        addItemButton = QPushButton("Add To List")
-        addItemButton.setFixedSize(QSize(130, 20))
-        leftCol.addWidget(addItemButton)
-        exitAddItem = QPushButton("Exit")
-        exitAddItem.setFixedSize(QSize(130, 20))
-        rightCol.addWidget(exitAddItem)
+        # create line edit for receiving a task name
+        self.nameField = QLineEdit()
+        self.nameField.setFixedSize(QSize(130, 20))
+        nameHBox.addWidget(self.nameField)
 
-        # init dialog layout
-        mainLayout.addLayout(leftCol)
-        mainLayout.addLayout(rightCol)
-        self.setLayout(mainLayout)
+        # prompt user to enter a description of the task
+        descPrompt = QLabel("Task Description (optional):")
+        descPrompt.setFont(font)
+        descriptionHBox.addWidget(descPrompt)
+
+        # create text field for receiving a description of the task
+        self.descField = QTextEdit()
+        self.descField.setFixedSize(QSize(130, 40))
+        self.descField.setAcceptRichText(False)
+        descriptionHBox.addWidget(self.descField)
+
+        # prompt user for task start time
+        startField = QLabel("Enter when task starts/occurs:")
+        startField.setFont(font)
+        startTimeHBox.addWidget(startField)
+
+        # create date time edit for receiving a start time
+        self.startTimePicker = QDateTimeEdit(QDate(presentTime.tm_year,
+                                                    presentTime.tm_mon,
+                                                    presentTime.tm_mday))
+        self.startTimePicker.setFixedSize(QSize(130, 20))
+        self.startTimePicker.setCalendarPopup(True)
+        startTimeHBox.addWidget(self.startTimePicker)
+
+        # prompt user for task end time
+        endField = QLabel("Enter when task ends/is due:")
+        endField.setFont(font)
+        endTimeHBox.addWidget(endField) # Lee endField
+
+        # create date time edit for receiving an end time
+        self.endTimePicker = QDateTimeEdit(QDate(presentTime.tm_year,
+                                                    presentTime.tm_mon,
+                                                    presentTime.tm_mday))
+        self.endTimePicker.setFixedSize(QSize(130, 20))
+        self.endTimePicker.setCalendarPopup(True)
+        endTimeHBox.addWidget(self.endTimePicker)
+
+        # prompt user for do by date
+        doByField = QLabel("Enter task should be completed (optional):")
+        doByField.setFont(font)
+        doByHBox.addWidget(doByField)
+
+        # create date time edit for receiving a do by time
+        self.doByPicker = QDateTimeEdit(QDate(presentTime.tm_year,
+                                                presentTime.tm_mon,
+                                                presentTime.tm_mday))
+        self.doByPicker.setFixedSize(QSize(130, 20))
+        self.doByPicker.setCalendarPopup(True)
+        doByHBox.addWidget(self.doByPicker)
+
+        # add cancel button
+        cancelButton = QPushButton("Cancel")
+        cancelButton.setFixedSize(QSize(75, 24))
+        cancelButton.clicked.connect(self.close) # close dialog when clicked
+        okcancelHBox.addWidget(cancelButton)
+
+        # add addCourse button
+        addTaskButton = QPushButton("Add Task")
+        addTaskButton.setFixedSize(QSize(75, 24))
+        addTaskButton.clicked.connect(self.addTask)
+        okcancelHBox.addWidget(addTaskButton)
+
+        # set dialog layout
+        mainVBox.addLayout(nameHBox)
+        mainVBox.addLayout(descriptionHBox)
+        mainVBox.addLayout(startTimeHBox)
+        mainVBox.addLayout(endTimeHBox)
+        mainVBox.addLayout(doByHBox)
+        mainVBox.addLayout(okcancelHBox)
+        self.setLayout(mainVBox)
+
+    def addTask(self):
+        year = self.startTimePicker.date().year()
+        month = self.startTimePicker.date().month()
+        day = self.startTimePicker.date().day()
+        start = date(year, month, day)
+
+        year = self.endTimePicker.date().year()
+        month = self.endTimePicker.date().month()
+        day = self.endTimePicker.date().day()
+        end = date(year, month, day)
+
+        year = self.doByPicker.date().year()
+        month = self.doByPicker.date().month()
+        day = self.doByPicker.date().day()
+        doBy = date(year, month, day)
+
+        self.sendTask.emit(Task(self.nameField.text(),
+                                self.descField.toPlainText(),
+                                start, end, doBy))
+        self.close()
 
 # create application instance
 application = QApplication([])
