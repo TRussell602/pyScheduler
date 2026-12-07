@@ -188,19 +188,19 @@ class MainWindow(QWidget):
 
         # add day labels
         textItem = scene.addText("Sunday", self.FONT)
-        textItem.setPos(30, 0)
+        textItem.setPos(30, -6)
         textItem = scene.addText("Monday", self.FONT)
-        textItem.setPos(30 + self.DAY_WIDTH, 0)
+        textItem.setPos(30 + self.DAY_WIDTH, -6)
         textItem = scene.addText("Tuesday", self.FONT)
-        textItem.setPos(29 + self.DAY_WIDTH * 2, 0)
+        textItem.setPos(29 + self.DAY_WIDTH * 2, -6)
         textItem = scene.addText("Wednesday", self.FONT)
-        textItem.setPos(19 + self.DAY_WIDTH * 3, 0)
+        textItem.setPos(13 + self.DAY_WIDTH * 3, -6)
         textItem = scene.addText("Thursday", self.FONT)
-        textItem.setPos(24 + self.DAY_WIDTH * 4, 0)
+        textItem.setPos(24 + self.DAY_WIDTH * 4, -6)
         textItem = scene.addText("Friday", self.FONT)
-        textItem.setPos(35 + self.DAY_WIDTH * 5, 0)
+        textItem.setPos(35 + self.DAY_WIDTH * 5, -6)
         textItem = scene.addText("Saturday", self.FONT)
-        textItem.setPos(28 + self.DAY_WIDTH * 6, 0)
+        textItem.setPos(27 + self.DAY_WIDTH * 6, -6)
 
         # add line that divides the day labels from their respective columns
         dividerLine = QGraphicsLineItem(0, self.DAY_LABEL_HEIGHT, self.CALENDAR_WIDTH, self.DAY_LABEL_HEIGHT)
