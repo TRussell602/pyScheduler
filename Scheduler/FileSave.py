@@ -11,7 +11,8 @@ class SaveFile:
     # used to construct the class so load and save are accessible.
     def __init__(self):
         # create a file to hold information about the cources and 
-        self.file = 'Scheduler/SaveFolder/SaveData.txt'
+        self.path= os.path.dirname(__file__)
+        self.file = self.path + 'Scheduler/SaveFolder/SaveData.txt'
 
     # used to save the data about Courses and their tasks every time one of them is updated.
     # takes a list of course as input nad returns null.
