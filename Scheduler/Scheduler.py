@@ -62,8 +62,8 @@ class MainWindow(QWidget):
         # path to directory holding this script
         self.PROGRAM_DIR = path.dirname(__file__)
 
-        self.CALENDAR_WIDTH = 826
-        self.CALENDAR_HEIGHT = 625
+        self.CALENDAR_WIDTH = 909
+        self.CALENDAR_HEIGHT = 688
 
         # each day gets a label (ex. Sunday for the first column)
         self.DAY_LABEL_HEIGHT = 20
@@ -129,14 +129,14 @@ class MainWindow(QWidget):
         self.setWindowTitle("Key Item Schedule")
 
         # set window dims and disable resizing
-        self.setFixedSize(QSize(851, 679))
+        self.setFixedSize(QSize(1080, 800))
 
         # create top row control layout box
         topRowBox = QHBoxLayout()
 
         # create add item/date button and add it to horizontal layout box
         itemListButton = QPushButton("Course List")
-        itemListButton.setFixedSize(QSize(75, 24))
+        itemListButton.setFixedSize(QSize(120, 26))
         itemListButton.clicked.connect(self.courses)
         topRowBox.addWidget(itemListButton, 20)
         topRowBox.addStretch(33)
@@ -512,7 +512,7 @@ class CoursesDlg(QWidget):
 
         # set dialog caption and dims
         self.setWindowTitle("Courses")
-        self.setFixedSize(481, 356)
+        self.setFixedSize(600, 480)
 
         # create main layout box
         coursesHBox = QHBoxLayout(self)
@@ -672,7 +672,7 @@ class AddCourseDlg(QWidget):
 
         # set dialog caption and set dims
         self.setWindowTitle("Add Course")
-        self.setFixedSize(QSize(280, 150))
+        self.setFixedSize(QSize(400, 280))
 
         # create layout box for this dialog
         mainVBox = QVBoxLayout(self)
@@ -708,13 +708,13 @@ class AddCourseDlg(QWidget):
 
         # add cancel button
         cancelButton = QPushButton("Cancel")
-        cancelButton.setFixedSize(QSize(75, 24))
+        cancelButton.setFixedSize(QSize(80, 28))
         cancelButton.clicked.connect(self.close) # close dialog when clicked
         rowBottom.addWidget(cancelButton)
 
         # add addCourse button
         addCourseButton = QPushButton("Add Course")
-        addCourseButton.setFixedSize(QSize(75, 24))
+        addCourseButton.setFixedSize(QSize(120, 28))
         addCourseButton.clicked.connect(self.addCourse)
         rowBottom.addWidget(addCourseButton)
 
@@ -850,7 +850,7 @@ class AddTaskDlg(QWidget):
 
         # set dialog caption and set dims
         self.setWindowTitle("Add Task")
-        self.setFixedSize(QSize(400, 220))
+        self.setFixedSize(QSize(480, 240))
 
         # get current time
         presentTime = time.localtime()
@@ -918,7 +918,7 @@ class AddTaskDlg(QWidget):
         endTimeHBox.addWidget(self.endTimePicker)
 
         # prompt user for do by date
-        doByField = QLabel("Enter task should be completed (optional):")
+        doByField = QLabel("Enter tasks 'do-by' date (optional):")
         doByField.setFont(font)
         doByHBox.addWidget(doByField)
 
