@@ -539,7 +539,8 @@ class CoursesDlg(QWidget):
 
         # add course names to listView
         while (type(course) != type(None)):
-            self.courseListView.addItem(course.name)
+            temp = course.name + " - " + course.code
+            self.courseListView.addItem(temp)
             course = course.next
 
         # display course list
