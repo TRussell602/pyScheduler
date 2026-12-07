@@ -1,4 +1,4 @@
-from pathlib import Path
+import os.path
 from objects import Course, Task, Courselist
 from datetime import date, datetime
 
@@ -11,7 +11,7 @@ class SaveFile:
     # used to construct the class so load and save are accessible.
     def __init__(self):
         # create a file to hold information about the cources and 
-        self.file = 'SaveData.txt'
+        self.file = 'Scheduler/SaveData.txt'
 
     # used to save the data about Courses and their tasks every time one of them is updated.
     # takes a list of course as input nad returns null.
@@ -49,13 +49,11 @@ class SaveFile:
         # Create an empty course list
         course_list = Courselist()
 
-        # Check whether the save file exists
-        if not self.file.exists():
+        if not os.path.exists(self.file):
             return course_list
 
         # Open the save file for reading
         with open(self.file, 'r') as save_file:
-
             # Read the entire file
             file_content = save_file.read()
 
